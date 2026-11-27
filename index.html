@@ -19,14 +19,26 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.86.0";
 const base="https://zitnjiggrrglcozhmcze.supabase.co";
 const apikey="sb_publishable_3CmMpuogR5wd49JrchkTFQ_yjpTPyxY";
-const db=createClient(base,apikey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}});
+const db=createClient(base,apikey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
 const $=id=>document.getElementById(id);const status=$("status"),error=$("error");
 const id=new URLSearchParams(location.search).get("authorization_id");
 const show=(element,b)=>element.classList.toggle("hide",!b);
 function fail(e){status.textContent="Não foi possível continuar.";error.textContent=typeof e==="string"?e:(e?.message||"Falha de autorização");}
 async function init(){
 if(!id||id.length>200){fail("Link de autorização inválido.");return}
-const {data:{user},error:ue}=await db.auth.getUser();
+show($("login"),false);show($("consent"),false);
+const url=new URL(location.href);
+const code=url.searchParams.get("code");
+if(code){
+ status.textContent="Concluindo login seguro...";
+ const {error:exchangeError}=await db.auth.exchangeCodeForSession(code);
+ url.searchParams.delete("code");
+ history.replaceState(null,"",url.pathname+url.search+url.hash);
+ if(exchangeError){fail("Não foi possível estabelecer a sessão. Não solicite novo e-mail. "+exchangeError.message);return}
+}
+const {data:{session},error:se}=await db.auth.getSession();
+if(se){fail("Não foi possível verificar a sessão. "+se.message);return}
+const {data:{user},error:ue}=session?await db.auth.getUser():{data:{user:null},error:null};
 if(ue||!user){status.textContent="Entre com seu e-mail para continuar.";show($("login"),true);return}
 const {data,error:de}=await db.auth.oauth.getAuthorizationDetails(id);
 if(de){fail(de);return}
